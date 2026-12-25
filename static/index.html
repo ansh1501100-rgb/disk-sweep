@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DiskSweep — System Storage Scanner &amp; Cleaner</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M4 6h16M4 12h16M4 18h10" />
+            <circle cx="18" cy="18" r="3" />
+          </svg>
+        </div>
+        <div>
+          <h1>DiskSweep</h1>
+          <p class="subtitle">Scan all drives for cache, temp files, duplicate photos &amp; documents — clean in a few clicks</p>
+        </div>
+      </div>
+
+      <div class="scan-controls">
+        <div class="segmented" role="group" aria-label="Scan mode">
+          <button type="button" class="seg-btn active" data-mode="quick" title="Scans User folders, Temp, AppData caches, Pictures, Documents &amp; secondary drives">Quick Scan</button>
+          <button type="button" class="seg-btn" data-mode="full" title="Scans every accessible folder across selected drives">Full System Scan</button>
+        </div>
+        <label class="toggle-chip" title="Also detect resized or visually similar photos using perceptual hashing">
+          <input type="checkbox" id="similarPhotosToggle" />
+          <span>Similar Photos</span>
+        </label>
+        <button type="button" id="startScanBtn" class="btn btn-primary">Scan Storage</button>
+        <button type="button" id="cancelScanBtn" class="btn btn-danger hidden">Stop Scan</button>
+      </div>
+    </header>
+
+    <section class="panel drives-panel">
+      <div class="panel-head">
+        <h2>System Storage &amp; Target Folders</h2>
+        <div class="custom-path-row">
+          <input type="text" id="customRootInput" placeholder="Optional custom folder path (e.g. D:\Photos)..." />
+          <button type="button" id="refreshDrivesBtn" class="btn btn-ghost btn-sm">Refresh Drives</button>
+        </div>
+      </div>
+      <div id="drivesGrid" class="drives-grid">
+        <div class="muted">Detecting system drives...</div>
+      </div>
+    </section>
+
+    <section id="progressPanel" class="panel progress-panel hidden">
+      <div class="progress-top">
+        <div>
+          <strong id="progressPhase">Scanning storage...</strong>
+          <span id="progressStats" class="muted"></span>
+        </div>
+        <span id="progressElapsed" class="mono muted">0.0s</span>
+      </div>
+      <div class="progress-track">
+        <div id="progressBar" class="progress-bar indeterminate"></div>
+      </div>
+      <div id="progressPath" class="progress-path mono muted"></div>
+    </section>
+
+    <section id="resultsArea" class="results-area hidden">
+      <div class="summary-grid">
+        <div class="summary-card hero-card">
+          <span class="card-label">Total Reclaimable Space</span>
+          <strong id="sumReclaimable" class="card-value">0 B</strong>
+          <span id="sumScanMeta" class="card-meta">Ready</span>
+        </div>
+        <button type="button" class="summary-card cat-card" data-tab="cache">
+          <span class="card-label">Cache Files</span>
+          <strong id="sumCacheSize" class="card-value">0 B</strong>
+          <span id="sumCacheCount" class="card-meta">0 files</span>
+        </button>
+        <button type="button" class="summary-card cat-card" data-tab="temp">
+          <span class="card-label">Temporary Files</span>
+          <strong id="sumTempSize" class="card-value">0 B</strong>
+          <span id="sumTempCount" class="card-meta">0 files</span>
+        </button>
+        <button type="button" class="summary-card cat-card" data-tab="duplicate_photos">
+          <span class="card-label">Duplicate Photos</span>
+          <strong id="sumDupPhotosSize" class="card-value">0 B</strong>
+          <span id="sumDupPhotosCount" class="card-meta">0 groups</span>
+        </button>
+        <button type="button" class="summary-card cat-card" data-tab="documents">
+          <span class="card-label">Documents</span>
+          <strong id="sumDocsSize" class="card-value">0 B</strong>
+          <span id="sumDocsCount" class="card-meta">0 files</span>
+        </button>
+      </div>
+
+      <div class="quick-actions-bar panel">
+        <div class="quick-actions-left">
+          <span class="qa-title">Few-Click Select:</span>
+          <button type="button" class="btn btn-soft btn-sm" id="qaSafeJunkBtn">All Safe Junk (Cache + Temp)</button>
+          <button type="button" class="btn btn-soft btn-sm" id="qaDupPhotosBtn">Smart-Select Duplicate Photos</button>
+          <button type="button" class="btn btn-soft btn-sm" id="qaDupDocsBtn">Smart-Select Duplicate Docs</button>
+        </div>
+        <div class="quick-actions-right">
+          <button type="button" class="btn btn-ghost btn-sm" id="selectPageBtn">Select Visible</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="clearSelectionBtn">Clear Selection</button>
+        </div>
+      </div>
+
+      <div class="panel browser-panel">
+        <div class="tabs-bar">
+          <div class="tabs" role="tablist">
+            <button type="button" class="tab-btn active" data-tab="cache">Cache <span class="badge" id="badgeCache">0</span></button>
+            <button type="button" class="tab-btn" data-tab="temp">Temporary Files <span class="badge" id="badgeTemp">0</span></button>
+            <button type="button" class="tab-btn" data-tab="duplicate_photos">Duplicate Photos <span class="badge" id="badgeDupPhotos">0</span></button>
+            <button type="button" class="tab-btn" data-tab="documents">Documents <span class="badge" id="badgeDocs">0</span></button>
+          </div>
+
+          <div class="filters">
+            <label class="toggle-chip hidden" id="dupDocsFilterWrap">
+              <input type="checkbox" id="dupDocsOnlyToggle" />
+              <span>Duplicates Only</span>
+            </label>
+            <input type="search" id="searchInput" placeholder="Filter by filename or path..." />
+            <select id="sortSelect" aria-label="Sort items">
+              <option value="size_desc">Largest First</option>
+              <option value="size_asc">Smallest First</option>
+              <option value="mtime_desc">Newest First</option>
+              <option value="name_asc">Name (A-Z)</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="itemsContainer" class="items-container"></div>
+
+        <div id="paginationBar" class="pagination-bar hidden">
+          <span id="pageInfo" class="muted"></span>
+          <div class="page-btns">
+            <button type="button" id="prevPageBtn" class="btn btn-ghost btn-sm">Previous</button>
+            <button type="button" id="nextPageBtn" class="btn btn-ghost btn-sm">Next</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div id="actionDock" class="action-dock hidden">
+    <div class="dock-info">
+      <strong id="dockCount">0 files selected</strong>
+      <span id="dockSize" class="dock-size">0 B will be freed</span>
+    </div>
+    <div class="dock-actions">
+      <button type="button" id="dockClearBtn" class="btn btn-ghost">Clear</button>
+      <button type="button" id="dockDeleteBtn" class="btn btn-danger">Clean Selected Files</button>
+    </div>
+  </div>
+
+  <div id="confirmModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-card">
+      <h3 id="modalTitle">Confirm Cleanup</h3>
+      <p id="modalSummary" class="modal-summary"></p>
+      <div id="modalPreviewList" class="modal-preview-list"></div>
+      <label class="permanent-check">
+        <input type="checkbox" id="permanentDeleteToggle" />
+        <span>Delete permanently (skip Recycle Bin — cannot be undone)</span>
+      </label>
+      <div class="modal-actions">
+        <button type="button" id="modalCancelBtn" class="btn btn-ghost">Cancel</button>
+        <button type="button" id="modalConfirmBtn" class="btn btn-danger">Move to Recycle Bin</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toastBanner" class="toast hidden" role="status"></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
